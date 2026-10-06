@@ -1,7 +1,7 @@
 """Console entry point so ``poetry run tealc`` just works.
 
 Wraps Sopel's own CLI (:func:`sopel.cli.run.main`) and defaults the config to
-``tealc.cfg`` next to this project, so you do not have to remember ``-c`` or
+``tealc.cfg`` in the current directory, so you do not have to remember ``-c`` or
 ``--config-dir``. Anything you pass through is still handled by Sopel, e.g.::
 
     poetry run tealc                  # start with ./tealc.cfg
@@ -17,52 +17,48 @@ import sys
 
 from sopel.cli import run as sopel_run
 
-#: Config name used when none is given.
+#: Config name looked for in the current directory.
 DEFAULT_CONFIG = 'tealc.cfg'
+
+#: Options that already point us at a config, so we stay out of the way.
+CONFIG_ARGS = ('-c', '--config', '--config-dir')
 
 
 def project_config_dir():
-    """Directory holding the shipped ``tealc.cfg``.
+    """Directory to load ``tealc.cfg`` from: the current working directory.
 
-    :return: an absolute path, or ``None`` if it cannot be found
+    :return: the absolute cwd if it holds a ``tealc.cfg``, else ``None``
     """
-    here = os.path.dirname(os.path.abspath(__file__))
-    candidates = [
-        os.path.dirname(here),  # repo checkout / installed package parent
-        os.getcwd(),
-    ]
-    for candidate in candidates:
-        path = os.path.join(candidate, DEFAULT_CONFIG)
-        if os.path.isfile(path):
-            return candidate
+    cwd = os.getcwd()
+    if os.path.isfile(os.path.join(cwd, DEFAULT_CONFIG)):
+        return cwd
     return None
 
 
 def main(argv=None):
-    """Run the bot, defaulting to the project's ``tealc.cfg``.
+    """Run the bot, defaulting to ``./tealc.cfg``.
 
     :param argv: command line arguments (defaults to ``sys.argv[1:]``)
     :return: exit code
     """
     argv = list(argv if argv is not None else sys.argv[1:])
 
-    # a subcommand was given: hand it straight to Sopel
-    if argv and not argv[0].startswith('-'):
+    # -h/--help/-V/--version are handled by Sopel's top-level parser, which
+    # knows nothing about config options
+    if argv and argv[0] in ('-h', '--help', '-V', '--version'):
         return sopel_run.main(argv)
 
-    # -h/--help/-V/--version are handled by Sopel's top-level parser and don't
-    # accept the config options we're about to add
-    if argv and argv[0] in ('-h', '--help', '-V', '--version'):
+    # caller pointed us at their own config, or there is no ./tealc.cfg
+    if any(arg in CONFIG_ARGS for arg in argv):
         return sopel_run.main(argv)
 
     config_dir = project_config_dir()
     if config_dir is None:
-        # no shipped config found; let Sopel use its own defaults
         return sopel_run.main(argv)
 
-    if not any(a in ('-c', '--config', '--config-dir') for a in argv):
-        argv = ['--config-dir', config_dir, '-c', DEFAULT_CONFIG] + argv
-
+    # Appended, not prepended: Sopel's subcommands each accept -c/--config-dir,
+    # so this works for `tealc`, `tealc start`, and `tealc stop` alike.
+    argv = argv + ['--config-dir', config_dir, '-c', DEFAULT_CONFIG]
     return sopel_run.main(argv)
 
 

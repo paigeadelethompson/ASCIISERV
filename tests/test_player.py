@@ -62,7 +62,7 @@ def test_scroller_sends_every_line(bot, settings):
 
 
 def test_scroller_targets_privmsg_to_channel(bot, settings):
-    make(bot, settings, ['hi']).start()
+    make(bot, settings, ['hi']).start().wait(5)
     assert bot.lines == [('PRIVMSG #chan', 'hi')]
 
 
@@ -118,8 +118,9 @@ def test_start_twice_is_a_noop(bot, settings):
 
 
 def test_pause_happens_every_burst_lines(bot, settings):
+    # burst/pause pacing applies when scroll_delay is 0 (documented design)
     slept = []
-    settings.scroll_delay = 0.01
+    settings.scroll_delay = 0.0
     settings.scroll_lines = 2
     settings.scroll_pause = 0.01
 
@@ -135,7 +136,7 @@ def test_pause_happens_every_burst_lines(bot, settings):
     finally:
         Scroller._sleep = real_wait
 
-    assert 0.0 in slept  # the configured pause was used
+    assert 0.01 in slept  # the configured pause was used at the burst edge
 
 
 def test_manager_starts_and_tracks(bot, settings):

@@ -87,8 +87,8 @@ class RecorderManager:
         self._recorders = {}
 
     def get(self, target):
-        with self._lock:
-            return self._recorders.get(str(target))
+        """The recorder for ``target``, or ``None``. Does not take the lock."""
+        return self._recorders.get(str(target))
 
     def is_recording(self, target):
         return self.get(target) is not None
@@ -99,15 +99,16 @@ class RecorderManager:
         :return: the :class:`Recorder`
         """
         target = str(target)
+        recorder = Recorder(
+            target, path, nick,
+            include_nick=include_nick,
+            max_bytes=max_bytes,
+        ).open()
         with self._lock:
             existing = self._recorders.get(target)
             if existing is not None:
+                recorder.close()
                 raise RuntimeError(f'already recording in {target}')
-            recorder = Recorder(
-                target, path, nick,
-                include_nick=include_nick,
-                max_bytes=max_bytes,
-            ).open()
             self._recorders[target] = recorder
         return recorder
 

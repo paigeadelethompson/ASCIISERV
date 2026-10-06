@@ -29,6 +29,9 @@ class Scroller:
         self._stop = threading.Event()
         self._thread = None
         self._done = threading.Event()
+        # opened by start() once everything is set up, so the worker cannot
+        # report itself finished before start() has returned
+        self._gate = threading.Event()
         self.started = False
         self.sent = 0
 
@@ -36,7 +39,7 @@ class Scroller:
     def start(self):
         """Start scrolling in the background."""
         if self.started:
-            return
+            return self
         self.started = True
         self._thread = threading.Thread(
             target=self._run,
@@ -44,6 +47,8 @@ class Scroller:
             daemon=True,
         )
         self._thread.start()
+        self._gate.set()
+        return self
 
     def stop(self, timeout=2.0):
         """Ask the scroller to stop and wait briefly for it to notice."""
@@ -62,7 +67,11 @@ class Scroller:
 
     # -- work ----------------------------------------------------------
     def _run(self):
+        self._gate.wait()
         settings = self.settings
+        # A single steady interval between lines. Burst/pause are only applied
+        # when scroll_delay is 0, so that setting scroll_delay gives an even
+        # rate rather than a trickle punctuated by long pauses.
         delay = max(0.0, float(settings.scroll_delay))
         burst = max(1, int(settings.scroll_lines))
         pause = max(0.0, float(settings.scroll_pause))
@@ -75,11 +84,12 @@ class Scroller:
                 self._send(line, use_ctcp)
                 self.sent += 1
 
-                if (index + 1) % burst == 0 and index + 1 < len(self.lines):
-                    if self._sleep(pause):
+                if delay:
+                    if self._sleep(delay):
                         break
-                elif delay and self._sleep(delay):
-                    break
+                elif pause and (index + 1) % burst == 0:
+                    if index + 1 < len(self.lines) and self._sleep(pause):
+                        break
         except Exception:
             LOGGER.exception('failed while scrolling to %s', self.target)
             self.notice = 'failed while scrolling'
@@ -98,8 +108,10 @@ class Scroller:
         return self._stop.wait(seconds)
 
     def _send(self, line, use_ctcp):
-        # bot.write() goes straight to the backend, skipping Sopel's output
-        # prefix: art must not be decorated with the bot's name.
+        # This goes to the underlying Sopel, not the SopelWrapper the command
+        # received, so no output prefix gets prepended: art must not be
+        # decorated with the bot's name. Lines already fit the wire budget:
+        # the converter split anything longer at conversion time.
         if use_ctcp:
             self.bot.action('\x01ACTION ' + line + '\x01', self.target)
         else:
@@ -120,28 +132,40 @@ class ScrollManager:
         self._active = {}
 
     def active(self, target):
-        with self._lock:
-            return self._active.get(str(target))
+        """The scroller for ``target``, if any. Does not take the lock."""
+        return self._active.get(str(target))
+
+    def release(self, target):
+        """Drop a finished scroller so it stops counting as busy."""
+        scroller = self.active(target)
+        if scroller is not None and not scroller.running:
+            with self._lock:
+                if self._active.get(str(target)) is scroller:
+                    del self._active[str(target)]
 
     def is_busy(self, target):
         scroller = self.active(target)
         return bool(scroller and scroller.running)
 
     def count(self):
+        """How many scrollers are currently running."""
         with self._lock:
             return sum(1 for s in self._active.values() if s.running)
 
-    def start(self, target, lines, label='', announce=True):
+    def start(self, target, lines, label=''):
         """Start scrolling ``lines`` to ``target``.
 
         :return: the :class:`Scroller`, or ``None`` if the limit is reached
         """
         target = str(target)
         limit = max(1, int(self.settings.max_concurrent_scrollers))
+        scroller = Scroller(self.bot, target, lines, self.settings, label)
         with self._lock:
-            if self.count() >= limit and self.is_busy(target):
+            running = sum(
+                1 for s in self._active.values() if s.running
+            )
+            if running >= limit and self.is_busy(target):
                 return None
-            scroller = Scroller(self.bot, target, lines, self.settings, label)
             self._active[target] = scroller
         scroller.start()
         return scroller

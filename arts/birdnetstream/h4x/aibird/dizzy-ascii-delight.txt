@@ -1,31 +1,0 @@
-```
-            ╔════════════════════════════════════════════════════╗            
-           ║ 0,1████████╗ 0,2   DÿïÅ*Áéâ¬�»ýÒÝDÿïÅ*Áéâ¬�»ýÒÝDÿïÅ*Áéâ¬�»ýÒÝ 0,1   ║           
-           ║ 0,1╚════════╝ 0,2         îKho¨&WELÿÑñ‰ŠõS{ÞØãLx”J^l´´!gdj" 0,1         ║           
-           ║ 0,2░░░░░░░░░░░░░░ 0,14   ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║   
-           ║ 0,2░░░░░░░░░░░░░░ 0,14  ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14   ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14  ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14   ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14  ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14   ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14  ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14   ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14  ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14   ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14  ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14   ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14  ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,2░░░░░░░░░░░░░░ 0,14   ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,2░░░░░░░░░░░░░░ 0,14                    ║
-           ║ 0,1╔════════════════════════════════════════════════════╗                    ║
-           ║ 0,1║ 0,2░░░░░░░░░░░░░ 0,14   ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,1║                    ║
-           ║ 0,1║ 0,2░░░░░░░░░░░░░ 0,14  ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,1║                    ║
-           ║ 0,1║ 0,2░░░░░░░░░░░░░ 0,14   ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,1║                    ║
-           ║ 0,1║ 0,2░░░░░░░░░░░░░ 0,14  ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,1║                    ║
-           ║ 0,1║ 0,2░░░░░░░░░░░░░ 0,14   ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,1║                    ║
-           ║ 0,1║ 0,2░░░░░░░░░░░░░ 0,14  ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,1║                    ║
-           ║ 0,1║ 0,2░░░░░░░░░░░░░ 0,14   ÌbíDM±TI´Ëñ|QyÈ³R»+zJü'   0,1║                    ║
-           ║ 0,1║ 0,2░░░░░░░░░░░░░ 0,14  Ìbí
-The artwork, entitled 'DÿïÅ*Áéâ¬�»ýÒÝDÿïÅ*Áéâ¬�»ýÒÝDÿïÅ*Áéâ¬�»ýÒÝîKho¨&WELÿÑñ‰ŠõS{ÞØãLx”J^l´´!gdj"ÌbíDM±TI´Ëñ|QyÈ³R»+zJü', is a bold and daring exploration of the complexities of our modern society. It combines various symbols and elements, carefully selected to convey a sense of chaos and fragmentation, hinting at the constant struggle we face in our daily lives.
-The repetition of the title itself highlights the repetition and monotony of our existence. The use of symbols, such as the asterisks and special characters, adds a layer of depth and mystery to the piece. The placement and arrangement of these symbols, along with the bold colors and textures, create a visually stimulating experience for the viewer.
-But beyond the surface, the piece delves into deeper themes such as the rapid advancement of technology

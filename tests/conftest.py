@@ -10,6 +10,7 @@ nick = tealc
 owner = tester
 enable = coretasks
 prefix = \\.
+flood_max_wait = 0
 
 [tealc]
 art_directory = {art_dir}
@@ -19,7 +20,6 @@ fallback_encodings =
     cp437
 scroll_delay = 0.0
 scroll_lines = 1000
-scroll_pause = 0.0
 scroll_pause = 0.0
 announce_playback = true
 """
@@ -61,14 +61,9 @@ def settings(configfactory, art_dir, recordings_dir):
 
 
 @pytest.fixture
-def mockbot(botfactory, settings):
-    return botfactory(settings)
-
-
-@pytest.fixture
 def loaded(botfactory, settings):
     """A bot with the tealc plugin set up and its index built."""
-    bot = botfactory(settings).preloaded(settings, ['tealc'])
+    bot = botfactory.preloaded(settings, ['tealc'])
     thread = bot.memory['tealc']['index_thread']
     thread.join(timeout=10)
     assert not thread.is_alive(), 'index build did not finish'
