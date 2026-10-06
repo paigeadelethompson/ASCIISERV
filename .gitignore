@@ -1,1 +1,24 @@
-#
+# Sopel runtime junk
+logs/
+*.log
+*.pid
+
+# Sopel databases
+*.db
+*.sqlite
+unsafedomains.txt
+
+# Recordings made by `.tealc record` (keep the art shelf itself)
+arts/recordings/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/

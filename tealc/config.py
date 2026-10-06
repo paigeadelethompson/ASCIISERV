@@ -1,0 +1,126 @@
+"""Config sections and helpers for the tealc plugin.
+
+The plugin defines its own ``[tealc]`` section on top of Sopel's ``[core]``
+section, so nick, server, channels, owners and the flood-protection knobs all
+stay in one editable file (``tealc.cfg`` by default).
+"""
+
+from __future__ import annotations
+
+from sopel.config import types
+
+
+class TealcSection(types.StaticSection):
+    """Settings for the tealc plugin."""
+
+    # --- identity -------------------------------------------------------
+    character_name = types.ValidatedAttribute(
+        'character_name',
+        default='Tealc',
+    )
+    character_title = types.ValidatedAttribute(
+        'character_title',
+        default='Keeper of the Ancient Scrolls',
+    )
+    character_greeting = types.ValidatedAttribute(
+        'character_greeting',
+        default='Greetings, traveller. The scrolls await.',
+    )
+
+    # --- library --------------------------------------------------------
+    art_directory = types.ValidatedAttribute(
+        'art_directory',
+        default='arts',
+    )
+    recordings_directory = types.ValidatedAttribute(
+        'recordings_directory',
+        default='arts/recordings',
+    )
+    file_extensions = types.ListAttribute(
+        'file_extensions',
+        default=['txt', 'ans', 'asc', 'ansii', 'nfo', 'diz', 'acm'],
+    )
+    encoding = types.ValidatedAttribute(
+        'encoding',
+        default='utf-8',
+    )
+    fallback_encodings = types.ListAttribute(
+        'fallback_encodings',
+        default=['cp437', 'latin-1'],
+    )
+    max_file_size = types.ValidatedAttribute(
+        'max_file_size',
+        int,
+        default=1024 * 1024,
+    )
+
+    # --- scroll / flood behaviour --------------------------------------
+    scroll_delay = types.ValidatedAttribute(
+        'scroll_delay',
+        float,
+        default=0.35,
+    )
+    scroll_lines = types.ValidatedAttribute(
+        'scroll_lines',
+        int,
+        default=20,
+    )
+    scroll_pause = types.ValidatedAttribute(
+        'scroll_pause',
+        float,
+        default=2.0,
+    )
+    max_width = types.ValidatedAttribute(
+        'max_width',
+        int,
+        default=78,
+    )
+    crop_mode = types.ChoiceAttribute(
+        'crop_mode',
+        choices=['crop', 'wrap', 'none'],
+        default='crop',
+    )
+    use_ctcp = types.BooleanAttribute('use_ctcp', default=False)
+    announce_playback = types.BooleanAttribute('announce_playback', default=True)
+
+    # --- search ---------------------------------------------------------
+    search_results = types.ValidatedAttribute(
+        'search_results',
+        int,
+        default=8,
+    )
+    search_min_length = types.ValidatedAttribute(
+        'search_min_length',
+        int,
+        default=2,
+    )
+    search_path_depth = types.ValidatedAttribute(
+        'search_path_depth',
+        int,
+        default=2,
+    )
+
+    # --- permissions ----------------------------------------------------
+    min_privilege_play = types.ChoiceAttribute(
+        'min_privilege_play',
+        choices=['none', 'voice', 'halfop', 'op'],
+        default='none',
+    )
+    min_privilege_record = types.ChoiceAttribute(
+        'min_privilege_record',
+        choices=['none', 'voice', 'halfop', 'op'],
+        default='halfop',
+    )
+
+    # --- misc -----------------------------------------------------------
+    command_name = types.ValidatedAttribute(
+        'command_name',
+        default='tealc',
+    )
+    max_concurrent_scrollers = types.ValidatedAttribute(
+        'max_concurrent_scrollers',
+        int,
+        default=1,
+    )
+
+

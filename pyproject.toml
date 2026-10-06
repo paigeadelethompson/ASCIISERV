@@ -1,0 +1,29 @@
+[tool.poetry]
+name = "tealc"
+version = "0.1.0"
+description = "Tealc: a Sopel bot that searches, plays, and records ASCII/ANSI art"
+authors = ["Tealc maintainers <tealc@example.invalid>"]
+license = "EPL-2.0"
+readme = "README.md"
+packages = [{ include = "tealc" }]
+include = ["tealc.cfg"]
+
+[tool.poetry.dependencies]
+python = ">=3.9,<4.0"
+sopel = ">=8.0,<9.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = ">=7.0"
+
+[tool.poetry.plugins."sopel.plugins"]
+tealc = "tealc"
+
+[tool.poetry.scripts]
+tealc = "tealc.cli:main"
+
+[build-system]
+requires = ["poetry-core>=1.5.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
