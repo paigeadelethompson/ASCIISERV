@@ -249,6 +249,20 @@ def test_ansi_escapes_pass_through_unchanged():
     assert library.decode(b'\x1b[31;43mX\x1b[0m') == '\x1b[31;43mX\x1b[0m'
 
 
+def test_background_only_colour_gets_default_foreground():
+    text, report = library.convert(b'\x03,1X')
+    assert text == '\x030,1X'
+    assert report['bg_fixed'] == 1
+    assert library.visible_width(text) == 1
+
+
+def test_read_lines_fixes_bare_background_codes(tmp_path):
+    path = tmp_path / 'a.txt'
+    path.write_bytes(b'\x03,1X\n')
+    art = library.ArtFile(str(path), 'a', str(tmp_path))
+    assert library.read_lines(art, budget=460) == ['\x030,1X\x0f']
+
+
 def test_inspect_returns_lines_and_report(tmp_path):
     path = tmp_path / 'a.txt'
     path.write_bytes(b'ONE\r\nTWO\r\n')

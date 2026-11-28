@@ -325,6 +325,11 @@ _MIRC_SEQUENCE = re.compile(
 #: mIRC formatting codes. Treated as atomic units when trimming a line.
 ZERO_WIDTH = re.compile(ANSI_SEQUENCE.pattern + '|' + _MIRC_SEQUENCE.pattern)
 
+#: mIRC background-only codes (``\x03,1``) are not understood by all clients:
+#: they consume the ``\x03`` and print ``,1`` as text. Insert the default
+#: foreground (white, 0) so the sequence becomes a normal ``\x030,1`` code.
+BARE_BACKGROUND = re.compile('\x03(?=,[0-9]{1,2})')
+
 #: ANSI escape introducer.
 _ANSI_MARK = re.compile(rb'\x1b\[')
 
@@ -449,6 +454,15 @@ def _sanitize(text):
         else:
             out.append(char)
     return ''.join(out), mapped, dropped
+
+
+def _fix_bare_background(text):
+    """Give background-only mIRC codes a foreground that clients can parse.
+
+    :return: ``(text, fixed_count)``
+    """
+    text, count = BARE_BACKGROUND.subn('\x030', text)
+    return text, count
 
 
 def _utf8_scan(data):
@@ -634,9 +648,11 @@ def convert(data, encoding='utf-8', fallbacks=('cp437', 'latin-1')):
         converter that produced the text and the counters behind it:
         ``branch``, ``encoding``, ``dialect``, ``size``, ``sauce_bytes``,
         ``utf8_strays``, ``utf8_multibyte``, ``mirc_marks``, ``ansi_marks``,
-        ``scores``, ``c1_mapped``, ``junk_dropped``, ``fffd`` (replacement
-        chars in the output) and ``errors`` (strays + replacement chars:
-        the headline decode-error count). ANSI escapes are left untouched.
+        ``scores``, ``c1_mapped``, ``junk_dropped``, ``bg_fixed``
+        (background-only colour codes given a default foreground), ``fffd``
+        (replacement chars in the output) and ``errors`` (strays + replacement
+        chars: the headline decode-error count). ANSI escapes are left
+        untouched.
     """
     size = len(data)
     data, stripped = _strip_sauce(data)
@@ -654,6 +670,7 @@ def convert(data, encoding='utf-8', fallbacks=('cp437', 'latin-1')):
         'scores': {},
         'c1_mapped': 0,
         'junk_dropped': 0,
+        'bg_fixed': 0,
         'fffd': 0,
     }
 
@@ -667,6 +684,7 @@ def convert(data, encoding='utf-8', fallbacks=('cp437', 'latin-1')):
         except (UnicodeDecodeError, LookupError):
             text = data.decode(name, errors='replace')
     text, report['c1_mapped'], report['junk_dropped'] = _sanitize(text)
+    text, report['bg_fixed'] = _fix_bare_background(text)
     report['fffd'] = text.count('\ufffd')
     report['errors'] = strays + report['fffd']
     return text, report

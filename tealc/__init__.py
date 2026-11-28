@@ -729,6 +729,7 @@ def cmd_info(bot, trigger):
         f'{report["ansi_marks"]} ansi marks, '
         f'{report["c1_mapped"]} c1 mapped, '
         f'{report["junk_dropped"]} junk dropped, '
+        f'{report["bg_fixed"]} bg codes fixed, '
         f'{report["trimmed"]} lines trimmed, '
         f'{report["fffd"]} replacement chars, '
         f'sauce -{report["sauce_bytes"]}'

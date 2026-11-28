@@ -45,7 +45,7 @@ class TealcSection(types.StaticSection):
     search_results = types.ValidatedAttribute(
         'search_results',
         int,
-        default=8,
+        default=20,
     )
     # Ceiling on how many matches a single search will hold for paging.
     # Keeps a query like "a" from pinning thousands of entries in memory.
