@@ -103,45 +103,39 @@ def test_strip_ansi():
     assert library.strip_ansi('\x1b[1;31mAB\x1b[0m') == 'AB'
 
 
-def test_crop_line_keeps_codes():
-    line = '\x1b[1;31mABCDE\x1b[0m'
-    cropped = library.crop_line(line, 3)
-    assert library.strip_ansi(cropped) == 'ABC'
-    assert '\x1b[1;31m' in cropped
+def test_trim_line_cuts_at_whole_characters():
+    assert library.trim_line('ab cd ef gh', 4) == ('ab c', True)
 
 
-def test_crop_line_zero_width_is_noop():
-    line = '\x1b[1;31mABC\x1b[0m'
-    assert library.crop_line(line, 0) == line
+def test_trim_line_keeps_colour_code_whole():
+    assert library.trim_line('\x031,4abcdef', 6) == ('\x031,4ab', True)
 
 
-def test_crop_line_leaves_narrow_lines_alone():
-    assert library.crop_line('AB', 10) == 'AB'
+def test_trim_line_keeps_ansi_sequence_whole():
+    assert library.trim_line('\x1b[31mabcdef', 7) == ('\x1b[31mab', True)
 
 
-def test_wrap_line_splits_at_width():
-    chunks = library.wrap_line('ABCDEF', 2)
-    assert [library.visible_width(c) for c in chunks] == [2, 2, 2]
-    assert ''.join(library.strip_ansi(c) for c in chunks) == 'ABCDEF'
+def test_trim_line_keeps_reset_code_whole():
+    assert library.trim_line('\x0eabc', 1) == ('\x0e', True)
 
 
-def test_wrap_line_repeats_codes_on_each_chunk():
-    line = '\x1b[1;31mABCDEF'
-    chunks = library.wrap_line(line, 3)
-    assert len(chunks) == 2
-    for chunk in chunks:
-        assert chunk.startswith('\x1b[1;31m')
+def test_trim_line_never_splits_multibyte_character():
+    assert library.trim_line('█████', 7) == ('██', True)
 
 
-def test_wrap_line_short_line_is_unchanged():
-    assert library.wrap_line('AB', 10) == ['AB']
+def test_trim_line_under_budget_is_unchanged():
+    assert library.trim_line('abc', 10) == ('abc', False)
 
 
-def test_read_lines_strips_blank_edges(tmp_path):
+def test_trim_line_zero_budget_is_disabled():
+    assert library.trim_line('abc', 0) == ('abc', False)
+
+
+def test_read_lines_keeps_blank_rows(tmp_path):
     path = tmp_path / 'a.txt'
     path.write_text('\n\n  \nHI\n\n', encoding='utf-8')
     art = library.ArtFile(str(path), 'a', str(tmp_path))
-    assert library.read_lines(art, encoding='utf-8') == ['HI']
+    assert library.read_lines(art, encoding='utf-8') == ['', '', '', 'HI']
 
 
 def test_read_lines_normalises_crlf(tmp_path):
@@ -158,27 +152,39 @@ def test_read_lines_drops_bom(tmp_path):
     assert library.read_lines(art, encoding='utf-8') == ['HI']
 
 
-def test_read_lines_wrap_mode(tmp_path):
+def test_read_lines_keeps_full_width(tmp_path):
     path = tmp_path / 'a.txt'
     path.write_text('ABCDEFGH\n', encoding='utf-8')
     art = library.ArtFile(str(path), 'a', str(tmp_path))
-    assert library.read_lines(art, max_width=4, crop_mode='wrap') == [
-        'ABCD', 'EFGH']
+    assert library.read_lines(art) == ['ABCDEFGH']
 
 
-def test_read_lines_none_mode_keeps_width(tmp_path):
-    path = tmp_path / 'a.txt'
-    path.write_text('ABCDEFGH\n', encoding='utf-8')
-    art = library.ArtFile(str(path), 'a', str(tmp_path))
-    assert library.read_lines(art, max_width=4, crop_mode='none') == [
-        'ABCDEFGH']
-
-
-def test_read_lines_can_keep_trailing_padding(tmp_path):
+def test_read_lines_strips_trailing_padding(tmp_path):
     path = tmp_path / 'a.txt'
     path.write_text('AB   \n', encoding='utf-8')
     art = library.ArtFile(str(path), 'a', str(tmp_path))
-    assert library.read_lines(art, strip_trailing=False) == ['AB   ']
+    assert library.read_lines(art) == ['AB']
+
+
+def test_read_lines_strips_wide_trailing_padding(tmp_path):
+    # 110 trailing spaces on an otherwise short row must not make the sent
+    # line wrap into an extra screen row in the client
+    path = tmp_path / 'a.txt'
+    path.write_text('░' * 20 + ' ' * 200 + '\n', encoding='utf-8')
+    art = library.ArtFile(str(path), 'a', str(tmp_path))
+    lines = library.read_lines(art, budget=460)
+    assert lines == ['░' * 20 + '\x0f']
+
+
+def test_read_lines_budget_trims_and_resets(tmp_path):
+    path = tmp_path / 'a.txt'
+    path.write_bytes(b'\x031,4' + '█'.encode() * 10 + b'\x0eAB\n')
+    art = library.ArtFile(str(path), 'a', str(tmp_path))
+    lines, report = library.inspect(art, budget=20)
+    assert report['trimmed'] == 1
+    assert len(lines) == 1
+    assert lines[0] == '\x031,4' + '█' * 5 + '\x0f'
+    assert len(lines[0].encode('utf-8')) <= 20
 
 
 def test_decode_uses_fallback_encoding():
@@ -221,7 +227,7 @@ def test_sauce_record_is_stripped():
     sauce = b'SAUCE00' + b'\x00' * 121
     text, report = library.convert(art + sauce)
     assert report['sauce_bytes'] == 128
-    assert text == '\x02ART'  # SGR bold translated; SAUCE gone
+    assert text == '\x1b[1mART'  # escape kept as-is; SAUCE gone
 
 
 def test_sauce_eof_marker_and_comment_block_go_too():
@@ -236,47 +242,11 @@ def test_sauce_eof_marker_and_comment_block_go_too():
 def test_visible_width_ignores_mirc_codes():
     assert library.visible_width('\x031,4HI\x0f') == 2
     assert library.visible_width('\x0393,27HI\x03') == 2
+    assert library.visible_width('\x0eHI') == 2
 
 
-def test_vt_colors_translate_sgr_to_mirc():
-    text, mapped = library._vt_colors('\x1b[32mX\x1b[m\x1b[1mY')
-    assert text == '\x033X\x0f\x02Y'
-    assert mapped == 3
-
-
-def test_vt_colors_translate_background_and_bright():
-    # 31 -> dark red 5, 43 -> bg of yellow 33 -> orange 7; then 93 sets a
-    # bright fg while the bg persists, exactly like a terminal would show
-    text, _mapped = library._vt_colors('\x1b[31;43mX\x1b[93mY')
-    assert text == '\x035,7X\x038,7Y'
-
-
-def test_vt_colors_cursor_forward_becomes_spaces():
-    text, _mapped = library._vt_colors('A\x1b[3CB')
-    assert text == 'A   B'
-
-
-def test_vt_colors_drop_window_ops():
-    text, _mapped = library._vt_colors('A\x1b[2J\x1b[HB')
-    assert text == 'AB'
-
-
-def test_wire_wrap_truncates_at_limit():
-    pieces, splits = library._wire_wrap('ab cd ef gh', 4)
-    assert pieces == ['ab c']
-    assert splits == 0
-
-
-def test_wire_wrap_truncates_with_active_color():
-    pieces, _splits = library._wire_wrap('\x034' + 'x ' * 300, 200)
-    assert len(pieces) == 1
-    assert pieces[0].startswith('\x034')
-    assert len(pieces[0].encode('utf-8')) <= 200
-
-
-def test_wire_wrap_disabled_at_zero():
-    line = 'x' * 1000
-    assert library._wire_wrap(line, 0) == ([line], 0)
+def test_ansi_escapes_pass_through_unchanged():
+    assert library.decode(b'\x1b[31;43mX\x1b[0m') == '\x1b[31;43mX\x1b[0m'
 
 
 def test_inspect_returns_lines_and_report(tmp_path):
@@ -288,6 +258,7 @@ def test_inspect_returns_lines_and_report(tmp_path):
     assert report['branch'] == 'strict'
     assert report['lines'] == 2
     assert report['width'] == 3
+    assert report['trimmed'] == 0
 
 
 def test_decode_never_raises():
@@ -355,18 +326,8 @@ def test_mirc_art_keeps_utf8_and_fills_strays():
 
 def test_ansi_art_stays_cp437():
     data = b'\x1b[1m' + '░▒'.encode('cp437')
-    # cp437 glyphs survive; the SGR bold becomes the mIRC bold toggle
-    assert library.decode(data) == '\x02░▒'
-
-
-def test_vt_colors_bg_only_does_not_crash():
-    text, _mapped = library._vt_colors('\x1b[41mX')
-    assert text == '\x031,5X'
-
-
-def test_vt_colors_remembers_foreground_for_background():
-    text, _mapped = library._vt_colors('\x1b[31mA\x1b[41mB')
-    assert text == '\x035A\x035,5B'
+    # cp437 glyphs and the SGR escape both survive untouched
+    assert library.decode(data) == '\x1b[1m░▒'
 
 
 def test_c1_codepoints_map_back_to_cp1252():
@@ -376,8 +337,8 @@ def test_c1_codepoints_map_back_to_cp1252():
 
 def test_junk_controls_are_dropped_but_formatting_stays():
     assert library.decode(b'a\x0bb\x7fc') == 'abc'
-    # \x1b[0m is translated to the mIRC reset by the vt colour step
-    assert library.decode(b'\x02\x031,4x\x0f\x1b[0m') == '\x02\x031,4x\x0f\x0f'
+    # the ANSI reset is left as-is, and mIRC's own \x0e reset survives too
+    assert library.decode(b'\x02\x031,4x\x0e\x1b[0m') == '\x02\x031,4x\x0e\x1b[0m'
 
 
 def test_read_lines_utf16_file(tmp_path):

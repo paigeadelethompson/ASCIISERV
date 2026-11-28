@@ -18,10 +18,6 @@ recordings_directory = {recordings_dir}
 encoding = utf-8
 fallback_encodings =
     cp437
-scroll_delay = 0.0
-scroll_lines = 1000
-scroll_pause = 0.0
-announce_playback = true
 """
 
 

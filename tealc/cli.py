@@ -1,13 +1,13 @@
-"""Console entry point so ``poetry run tealc`` just works.
+"""Console entry point so ``poetry run ASCIISERV`` just works.
 
 Wraps Sopel's own CLI (:func:`sopel.cli.run.main`) and defaults the config to
 ``tealc.cfg`` in the current directory, so you do not have to remember ``-c`` or
 ``--config-dir``. Anything you pass through is still handled by Sopel, e.g.::
 
-    poetry run tealc                  # start with ./tealc.cfg
-    poetry run tealc -c other.cfg     # start with another config
-    poetry run tealc stop             # stop the running instance
-    poetry run tealc --version
+    poetry run ASCIISERV                  # start with ./tealc.cfg
+    poetry run ASCIISERV -c other.cfg     # start with another config
+    poetry run ASCIISERV stop             # stop the running instance
+    poetry run ASCIISERV --version
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ def main(argv=None):
         return sopel_run.main(argv)
 
     # Appended, not prepended: Sopel's subcommands each accept -c/--config-dir,
-    # so this works for `tealc`, `tealc start`, and `tealc stop` alike.
+    # so this works for `ASCIISERV`, `ASCIISERV start`, and `ASCIISERV stop` alike.
     argv = argv + ['--config-dir', config_dir, '-c', DEFAULT_CONFIG]
     return sopel_run.main(argv)
 

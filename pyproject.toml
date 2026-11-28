@@ -1,7 +1,7 @@
 [tool.poetry]
 name = "tealc"
 version = "0.1.0"
-description = "Tealc: a Sopel bot that searches, plays, and records ASCII/ANSI art"
+description = "ASCIISERV: a Sopel bot that searches, plays, and records ASCII/ANSI art"
 authors = ["Tealc maintainers <tealc@example.invalid>"]
 license = "EPL-2.0"
 readme = "README.md"
@@ -19,7 +19,7 @@ pytest = ">=7.0"
 tealc = "tealc"
 
 [tool.poetry.scripts]
-tealc = "tealc.cli:main"
+ASCIISERV = "tealc.cli:main"
 
 [build-system]
 requires = ["poetry-core>=1.5.0"]

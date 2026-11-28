@@ -1,10 +1,9 @@
 """Scrolling art playback.
 
 A :class:`Scroller` owns one thread that walks a list of prepared lines and
-sends them to a target with the configured delay/pacing. It is deliberately
-dumb: everything about pacing comes from the config section, so tweaking
-``scroll_delay`` / ``scroll_lines`` / ``scroll_pause`` changes the feel without
-touching code.
+sends them to a target via ``bot.say()``, which runs Sopel's flood protection.
+The ``[core]`` flood settings are the only rate limit. Lines are already
+trimmed to the wire budget by the library before they get here.
 """
 
 from __future__ import annotations
@@ -19,11 +18,10 @@ LOGGER = logging.getLogger('tealc.player')
 class Scroller:
     """Streams prepared lines to one target, honouring a stop flag."""
 
-    def __init__(self, bot, target, lines, settings, label='', notice=None):
+    def __init__(self, bot, target, lines, label='', notice=None):
         self.bot = bot
         self.target = str(target)
         self.lines = list(lines)
-        self.settings = settings
         self.label = label
         self.notice = notice
         self._stop = threading.Event()
@@ -68,28 +66,12 @@ class Scroller:
     # -- work ----------------------------------------------------------
     def _run(self):
         self._gate.wait()
-        settings = self.settings
-        # A single steady interval between lines. Burst/pause are only applied
-        # when scroll_delay is 0, so that setting scroll_delay gives an even
-        # rate rather than a trickle punctuated by long pauses.
-        delay = max(0.0, float(settings.scroll_delay))
-        burst = max(1, int(settings.scroll_lines))
-        pause = max(0.0, float(settings.scroll_pause))
-        use_ctcp = bool(settings.use_ctcp)
-
         try:
-            for index, line in enumerate(self.lines):
+            for line in self.lines:
                 if self._stop.is_set():
                     break
-                self._send(line, use_ctcp)
+                self._send(line)
                 self.sent += 1
-
-                if delay:
-                    if self._sleep(delay):
-                        break
-                elif pause and (index + 1) % burst == 0:
-                    if index + 1 < len(self.lines) and self._sleep(pause):
-                        break
         except Exception:
             LOGGER.exception('failed while scrolling to %s', self.target)
             self.notice = 'failed while scrolling'
@@ -101,25 +83,14 @@ class Scroller:
                     LOGGER.exception('could not send playback notice')
             self._done.set()
 
-    def _sleep(self, seconds):
-        """Sleep, returning ``True`` if a stop was requested while waiting."""
-        if seconds <= 0:
-            return self._stop.is_set()
-        return self._stop.wait(seconds)
-
-    def _send(self, line, use_ctcp):
-        # This goes to the underlying Sopel, not the SopelWrapper the command
-        # received, so no output prefix gets prepended: art must not be
-        # decorated with the bot's name. Lines already fit the wire budget:
-        # the converter split anything longer at conversion time.
-        if use_ctcp:
-            self.bot.action('\x01ACTION ' + line + '\x01', self.target)
-        else:
-            self.bot.write(('PRIVMSG', self.target), line)
+    def _send(self, line):
+        # Use the bot's own say(), not the SopelWrapper a command received:
+        # no output prefix is added, and Sopel's flood settings pace the rows.
+        self.bot.say(line, self.target)
 
     def _notice(self, text):
         """Send a plain text notice to the target's channel."""
-        self.bot.write(('PRIVMSG', self.target), text)
+        self.bot.say(text, self.target)
 
 
 class ScrollManager:
@@ -159,7 +130,7 @@ class ScrollManager:
         """
         target = str(target)
         limit = max(1, int(self.settings.max_concurrent_scrollers))
-        scroller = Scroller(self.bot, target, lines, self.settings, label)
+        scroller = Scroller(self.bot, target, lines, label)
         with self._lock:
             running = sum(
                 1 for s in self._active.values() if s.running

@@ -4,9 +4,9 @@ A [Sopel](https://sopel.chat/) IRC bot that keeps a shelf of ASCII/ANSI art,
 searches it, scrolls it into a channel line by line, and records channel traffic
 into new art files.
 
-The bot has a persona — by default *Tealc, Keeper of the Ancient Scrolls* — and
-every setting for it, for the art library, and for scroll/flood pacing lives in
-a single INI file (`tealc.cfg`). No config wizard: edit the file, restart.
+There is no character or persona: playback is silent apart from the art, and
+every setting for the library, playback and permissions lives in a single INI
+file (`tealc.cfg`). No config wizard: edit the file, restart.
 
 ## Install
 
@@ -21,6 +21,12 @@ pip install -e .
 ```
 
 ## Run
+
+```sh
+poetry run ASCIISERV
+```
+
+This starts Sopel with `./tealc.cfg`. You can also run it directly:
 
 ```sh
 sopel -c tealc.cfg
@@ -39,11 +45,11 @@ work as aliases.
 
 | Command | What it does |
 | --- | --- |
-| `.tealc` | Greeting and command list |
+| `.tealc` | Command list |
 | `.search <terms>` | Search the library; all terms must match |
 | `.search <terms> <n>` | Page `n` of the results (or just `.search <n>`) |
 | `.ascii <name>` | Scroll art into the channel |
-| `.random [terms]` | Play a random scroll, optionally filtered |
+| `.random [terms]` | Play a random file, optionally filtered |
 | `.info <name>` | Show dimensions and size of one file |
 | `.record <name>` | Start recording this channel into `<name>.txt` |
 | `.stop` | Stop recording and/or scrolling here |
@@ -58,13 +64,29 @@ Search keeps every match for the channel, so you can page through it without
 repeating the query. Matches are capped by `search_max_results` so a broad
 query like `a` cannot pin thousands of entries in memory.
 
+## Playback
+
+Each art row becomes one raw PRIVMSG with no prefix or chatter. The library
+decodes each file on its own terms (UTF-8, CP437, UTF-16/32, or mIRC-style
+mixed bytes), drops a trailing SAUCE record, and sends the text with its
+mIRC colour codes, ANSI escapes and blank rows intact. Trailing spaces/tabs
+are dropped so wide rows do not wrap into extra screen rows. A row is only
+trimmed when it would not fit the relay — the budget
+comes from Sopel's `LINELEN` and hostmask — cutting on whole characters and
+never inside a control sequence, then closed with a reset so colours cannot
+bleed into the next row.
+
+Pacing is Sopel's flood protection and nothing else. In `[core]`:
+
+- `flood_burst_lines = 1`, `flood_empty_wait = 0.03` — one row every ~30 ms
+- `flood_refill_rate`, `flood_max_wait`, `flood_text_length`,
+  `flood_penalty_ratio` — keep long art rows free of length penalties
+
+Change `flood_empty_wait` to make playback faster or slower.
+
 ## Configuration highlights
 
 Everything below lives in `[tealc]` unless noted.
-
-**Persona**
-
-- `character_name`, `character_title`, `character_greeting`
 
 **Library**
 
@@ -75,22 +97,16 @@ Everything below lives in `[tealc]` unless noted.
   one that looks most like art, so a CP437 file never renders as mojibake
 - `max_file_size` — files above this size are skipped while indexing
 
-**Scroll and flood**
+**Playback**
 
-Sopel's own `[core]` flood settings (`flood_burst_lines`,
-`flood_refill_rate`, `flood_empty_wait`, `flood_max_wait`, `flood_text_length`,
-`flood_penalty_ratio`) apply as a hard ceiling. On top of those:
+- `max_concurrent_scrollers` — how many channels may play at once
+- pacing lives in `[core]`, described above
 
-- `scroll_delay` — seconds between lines; the single pacing knob
-- `scroll_lines` / `scroll_pause` — burst pause, only used when
-  `scroll_delay` is 0
-- `max_width` / `crop_mode` — width handling (`crop`, `wrap`, `none`)
-- `wire_limit` — split lines longer than this many bytes so the sender does
-  not silently cut them (0 disables)
-- `use_ctcp` — send art as `/me` instead of PRIVMSG
-- `max_concurrent_scrollers` — how many channels may scroll at once
+**Search**
 
-Playback is silent apart from the art itself: no "now playing" line.
+- `search_results` — results per page
+- `search_max_results` — cap on matches held for paging
+- `search_min_length`, `search_path_depth` — query rules
 
 **Permissions**
 

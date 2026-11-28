@@ -1,8 +1,12 @@
 """Indexing and reading of ASCII/ANSI art files.
 
 The library walks the configured art directory, keeps a searchable index of
-everything it finds, and knows how to turn a file into lines that are safe to
-put on IRC (decoded, width-cropped, ANSI-aware).
+everything it finds, and knows how to turn a file into lines that fit an IRC
+message. Art is decoded per file and sent with its escape and colour codes
+intact; trailing spaces/tabs are dropped so wide rows do not wrap into extra
+screen rows. Only a byte-length trim is applied so the relay does not silently
+cut a row; that trim never lands inside a control sequence or a multi-byte
+character.
 """
 
 from __future__ import annotations
@@ -24,10 +28,6 @@ ANSI_SEQUENCE = re.compile(
     r'|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)'  # OSC ... BEL or ST
     r'|\x1b[@-Z\\-_]'  # Fe sequences
 )
-
-#: Characters that ANSI art uses as "padding" for background colours. They are
-#: significant to a viewer, so they are never stripped.
-PADDING = ' \t'
 
 #: Characters that mIRC drops or renders as nothing.
 INVISIBLE = re.compile('[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]')
@@ -108,110 +108,6 @@ def visible_width(text):
 def strip_ansi(text):
     """Remove every ANSI escape sequence from a line."""
     return ANSI_SEQUENCE.sub('', text)
-
-
-def crop_line(line, width):
-    """Trim a line to ``width`` visible columns, keeping escape sequences."""
-    if width <= 0:
-        return line
-    out = []
-    columns = 0
-    pos = 0
-    for match in ZERO_WIDTH.finditer(line):
-        chunk = line[pos:match.start()]
-        if columns + visible_width(chunk) > width:
-            out.append(_truncate(chunk, width - columns))
-            pos = match.start()
-            break
-        out.append(chunk)
-        out.append(match.group(0))
-        columns += visible_width(chunk)
-        pos = match.end()
-    else:
-        out.append(_truncate(line[pos:], width - columns))
-    return ''.join(out)
-
-
-def _truncate(chunk, columns):
-    if columns <= 0:
-        return ''
-    if visible_width(chunk) <= columns:
-        return chunk
-    out = []
-    used = 0
-    for char in chunk:
-        if INVISIBLE.match(char):
-            out.append(char)
-            continue
-        if used >= columns:
-            break
-        out.append(char)
-        used += 1
-    return ''.join(out)
-
-
-def _tokenize(line):
-    """Split a line into ``(is_escape, text)`` tokens.
-
-    Escape sequences are their own tokens so callers can move them around
-    without counting them as columns.
-    """
-    tokens = []
-    pos = 0
-    for match in ZERO_WIDTH.finditer(line):
-        if match.start() > pos:
-            tokens.append((False, line[pos:match.start()]))
-        tokens.append((True, match.group(0)))
-        pos = match.end()
-    if pos < len(line):
-        tokens.append((False, line[pos:]))
-    return tokens
-
-
-def wrap_line(line, width):
-    """Split a too-wide line into several lines of at most ``width`` columns.
-
-    Escape sequences are re-emitted at the start of every chunk, so a colour
-    or attribute set mid-line keeps applying to the truncated remainder.
-    """
-    if width <= 0 or visible_width(line) <= width:
-        return [line]
-
-    chunks = []
-    current = []
-    columns = 0
-    # escape sequences seen so far: re-emitted at the head of every chunk so
-    # colours set before the split keep applying to the remainder
-    active = ''
-
-    def flush():
-        nonlocal current, columns
-        if current:
-            chunks.append(''.join(current))
-            current = []
-            columns = 0
-
-    for is_escape, text in _tokenize(line):
-        if is_escape:
-            if columns == 0:
-                # line boundary: keep only the tail of the active styling
-                current.append(text)
-            else:
-                flush()
-                current.append(active + text)
-            active += text
-            continue
-        for char in text:
-            if INVISIBLE.match(char):
-                current.append(char)
-                continue
-            if columns == width:
-                flush()
-                current.append(active)
-            current.append(char)
-            columns += 1
-    flush()
-    return chunks
 
 
 class ArtIndex:
@@ -414,19 +310,19 @@ _BYTE_ORDER_MARKS = (
 _HARMLESS_CONTROLS = frozenset('\t\n\r\x1b\x07')
 
 #: mIRC formatting marks in raw bytes: colour codes (\x03fg,bg) and the
-#: attribute toggles (bold, reset, monospace, reverse, italic, strikethrough,
-#: underline).
-_MIRC_MARK = re.compile(rb'\x03[0-9,]|[\x02\x0f\x11\x16\x1d\x1e\x1f]')
+#: attribute toggles (bold, reset, plain, monospace, reverse, italic,
+#: strikethrough, underline).
+_MIRC_MARK = re.compile(rb'\x03[0-9,]|[\x02\x0e\x0f\x11\x16\x1d\x1e\x1f]')
 
 #: mIRC formatting codes in decoded text: they take no columns on a client,
-#: so they must not count when measuring or cropping lines.
+#: so they must not count when measuring or trimming lines.
 _MIRC_SEQUENCE = re.compile(
     r'\x03(?:[0-9]{1,2}(?:,[0-9]{1,2})?)?'  # colour: \x03, \x03fg, \x03fg,bg
-    r'|[\x02\x0f\x11\x16\x1d\x1e\x1f]'  # attribute toggles
+    r'|[\x02\x0e\x0f\x11\x16\x1d\x1e\x1f]'  # attribute toggles
 )
 
 #: Everything that occupies no columns on an IRC client: ANSI escapes and
-#: mIRC formatting codes.
+#: mIRC formatting codes. Treated as atomic units when trimming a line.
 ZERO_WIDTH = re.compile(ANSI_SEQUENCE.pattern + '|' + _MIRC_SEQUENCE.pattern)
 
 #: ANSI escape introducer.
@@ -441,7 +337,8 @@ IRC_HYBRID = 'utf-8+cp1252'
 #: Controls worth putting on the wire: the mIRC formatting codes, ANSI's ESC,
 #: BEL (OSC terminator) and whitespace. Everything else below 0x20 is junk
 #: that some clients render as boxes.
-_WIRE_CONTROLS = frozenset('\x02\x03\x07\x0f\x11\x16\x1b\x1d\x1e\x1f\t\n\r')
+_WIRE_CONTROLS = frozenset(
+    '\x02\x03\x0e\x0f\x11\x16\x1b\x1d\x1e\x1f\t\n\r')
 
 
 def _dialect(data):
@@ -457,132 +354,44 @@ def _dialect(data):
     return 'plain'
 
 
-#: ANSI SGR colour parameter -> mIRC colour number. The classic 8 map to the
-#: dark half of the IRC palette, the bright 8 to the light half.
-_ANSI_TO_MIRC = {
-    30: 1, 31: 5, 32: 3, 33: 7, 34: 2, 35: 6, 36: 10, 37: 15,
-    90: 14, 91: 4, 92: 9, 93: 8, 94: 12, 95: 13, 96: 11, 97: 0,
-}
+def trim_line(line, budget):
+    """Trim a line to ``budget`` UTF-8 bytes without breaking its markup.
 
-#: ANSI SGR attribute parameter -> the mIRC formatting character.
-_ANSI_TOGGLES = {
-    1: '\x02',   # bold
-    3: '\x1d',   # italic
-    4: '\x1f',   # underline
-    7: '\x16',   # reverse
-    9: '\x1e',   # strikethrough
-}
+    Control sequences (ANSI escapes and mIRC codes) are kept whole, and so
+    are multi-byte characters: a cut may never land in the middle of either.
+    Spaces count like any other character here; trailing padding is removed
+    by :func:`read_lines` before this is called.
 
-#: An SGR sequence (colour/attribute) and a cursor-forward sequence.
-_SGR = re.compile(r'\x1b\[([0-9;]*)m')
-_CURSOR_FORWARD = re.compile(r'\x1b\[([0-9]*)C')
-
-
-def _vt_colors(text):
-    """Translate VT100/ANSI colour escapes into mIRC formatting codes.
-
-    IRC clients speak \\x03 colours; SGR colour and attribute sequences
-    become their \\x03 equivalents, cursor-forward becomes spaces, and every
-    other escape (cursor movement, window ops) is dropped: none of it means
-    anything in a chat message.
-
-    :return: ``(text, translated_count)``
+    :return: the trimmed line, and ``True`` if anything was cut
     """
-    translated = 0
-    fg = None
-    bg = None
-
-    def sgr(match):
-        nonlocal translated, fg, bg
-        translated += 1
-        params = [
-            p for p in match.group(1).split(';') if p != ''
-        ] or ['0']
-        out = []
-        changed = False
-        for param in params:
-            code = int(param)
-            if code == 0:
-                out.append('\x0f')
-                fg = None
-                bg = None
-            elif code == 5:  # blink: no mIRC equivalent
-                continue
-            elif code in (22, 23, 24, 25, 27, 29):
-                out.append('\x0f')
-            elif code in _ANSI_TOGGLES:
-                out.append(_ANSI_TOGGLES[code])
-            elif code == 39:  # default foreground
-                fg = None
-                changed = True
-            elif code == 49:  # default background
-                bg = None
-                changed = True
-            elif code in _ANSI_TO_MIRC:
-                fg = _ANSI_TO_MIRC[code]
-                changed = True
-            elif 40 <= code <= 47:
-                bg = _ANSI_TO_MIRC[code - 10]
-                changed = True
-            elif 100 <= code <= 107:
-                bg = _ANSI_TO_MIRC[code - 10]
-                changed = True
-        if changed:
-            # mIRC needs a foreground before a background; with none set,
-            # fall back to the client default (black)
-            if fg is None and bg is not None:
-                fg = 1
-            if fg is not None and bg is not None:
-                out.append('\x03%d,%d' % (fg, bg))
-            elif fg is not None:
-                out.append('\x03%d' % fg)
-            else:
-                out.append('\x03')
-        return ''.join(out)
-
-    text = _SGR.sub(sgr, text)
-    text = _CURSOR_FORWARD.sub(
-        lambda match: ' ' * int(match.group(1) or 1), text)
-    text = ANSI_SEQUENCE.sub('', text)
-    return text, translated
-
-
-def _wire_wrap(line, limit):
-    """Truncate a line to fit the IRC byte budget.
-
-    A PRIVMSG payload is capped (~460 bytes once the hostmask and target
-    are paid for); whatever does not fit is silently cut by the sender.
-    Truncating at the budget keeps the line as a single message instead of
-    splitting it across several. Formatting codes count toward the budget:
-    they travel on the wire too.
-
-    :return: ``(pieces, split_count)``
-    """
-    if limit <= 0 or len(line.encode('utf-8')) <= limit:
-        return [line], 0
+    if budget <= 0 or len(line.encode('utf-8')) <= budget:
+        return line, False
 
     out = []
-    current_bytes = 0
+    used = 0
     pos = 0
-    while pos < len(line):
-        mark = _MIRC_SEQUENCE.match(line, pos)
-        if mark:
-            code = mark.group(0)
-            code_bytes = len(code.encode('utf-8'))
-            if current_bytes + code_bytes > limit:
-                break
-            out.append(code)
-            current_bytes += code_bytes
-            pos = mark.end()
-            continue
-        char = line[pos]
-        char_bytes = len(char.encode('utf-8'))
-        if current_bytes + char_bytes > limit:
+    for match in ZERO_WIDTH.finditer(line):
+        for char in line[pos:match.start()]:
+            size = len(char.encode('utf-8'))
+            if used + size > budget:
+                return ''.join(out), True
+            out.append(char)
+            used += size
+        code = match.group(0)
+        size = len(code.encode('utf-8'))
+        if used + size > budget:
+            return ''.join(out), True
+        out.append(code)
+        used += size
+        pos = match.end()
+
+    for char in line[pos:]:
+        size = len(char.encode('utf-8'))
+        if used + size > budget:
             break
         out.append(char)
-        current_bytes += char_bytes
-        pos += 1
-    return [''.join(out)], 0
+        used += size
+    return ''.join(out), True
 
 
 def _hybrid(data, fallback='cp1252'):
@@ -825,10 +634,9 @@ def convert(data, encoding='utf-8', fallbacks=('cp437', 'latin-1')):
         converter that produced the text and the counters behind it:
         ``branch``, ``encoding``, ``dialect``, ``size``, ``sauce_bytes``,
         ``utf8_strays``, ``utf8_multibyte``, ``mirc_marks``, ``ansi_marks``,
-        ``scores``, ``c1_mapped``, ``junk_dropped``, ``vt_mapped`` (ANSI
-        colour escapes translated to mIRC codes), ``fffd`` (replacement
+        ``scores``, ``c1_mapped``, ``junk_dropped``, ``fffd`` (replacement
         chars in the output) and ``errors`` (strays + replacement chars:
-        the headline decode-error count)
+        the headline decode-error count). ANSI escapes are left untouched.
     """
     size = len(data)
     data, stripped = _strip_sauce(data)
@@ -846,7 +654,6 @@ def convert(data, encoding='utf-8', fallbacks=('cp437', 'latin-1')):
         'scores': {},
         'c1_mapped': 0,
         'junk_dropped': 0,
-        'vt_mapped': 0,
         'fffd': 0,
     }
 
@@ -860,7 +667,6 @@ def convert(data, encoding='utf-8', fallbacks=('cp437', 'latin-1')):
         except (UnicodeDecodeError, LookupError):
             text = data.decode(name, errors='replace')
     text, report['c1_mapped'], report['junk_dropped'] = _sanitize(text)
-    text, report['vt_mapped'] = _vt_colors(text)
     report['fffd'] = text.count('\ufffd')
     report['errors'] = strays + report['fffd']
     return text, report
@@ -888,33 +694,26 @@ def detect_encoding(data, encoding='utf-8', fallbacks=('cp437', 'latin-1')):
     return report['encoding']
 
 
-def read_lines(art, encoding='utf-8', fallbacks=(), max_width=0,
-               crop_mode='none', strip_trailing=False, wire_limit=400):
+def read_lines(art, encoding='utf-8', fallbacks=(), budget=0):
     """Read an art file into lines ready to be sent to IRC.
 
-    Defaults do not alter the art: no width handling and no whitespace
-    stripping. ANSI pieces rely on trailing spaces for background fills and
-    are typically 80 columns wide, so cropping or trimming them visibly
-    breaks the drawing.
+    Colour codes, ANSI escapes and blank rows survive; trailing spaces/tabs
+    are dropped from every row. A positive ``budget`` trims each row to that
+    many UTF-8 bytes and appends a reset, which keeps the IRC relay from
+    silently cutting a row and colours from bleeding into the next one.
 
     :param art: the :class:`ArtFile` to read
     :param encoding: primary encoding (see :func:`detect_encoding`)
     :param fallbacks: candidate charsets for detection, most preferred first
-    :param max_width: column limit; ``0`` disables width handling
-    :param crop_mode: ``crop``, ``wrap`` or ``none``
-    :param strip_trailing: drop trailing padding spaces on each line
-    :param wire_limit: split lines longer than this many UTF-8 bytes so the
-        sender does not silently cut them; ``0`` disables
-    :return: a list of lines (already width-handled)
+    :param budget: bytes available per line, including the trailing reset;
+        ``0`` leaves the lines exactly as decoded
+    :return: a list of lines
     """
-    lines, _report = _process(
-        art, encoding, fallbacks, max_width, crop_mode, strip_trailing,
-        wire_limit)
+    lines, _report = _process(art, encoding, fallbacks, budget)
     return lines
 
 
-def inspect(art, encoding='utf-8', fallbacks=(), max_width=0,
-            crop_mode='none', strip_trailing=False, wire_limit=400):
+def inspect(art, encoding='utf-8', fallbacks=(), budget=0):
     """Read an art file exactly like :func:`read_lines`, but also report how.
 
     Goes through the whole conversion without playing anything, so the
@@ -922,15 +721,12 @@ def inspect(art, encoding='utf-8', fallbacks=(), max_width=0,
     the counters looked like.
 
     :return: ``(lines, report)``; see :func:`convert` for the report, plus
-        ``lines`` and ``width`` for the processed result
+        ``lines``, ``width`` and ``trimmed`` for the processed result
     """
-    return _process(
-        art, encoding, fallbacks, max_width, crop_mode, strip_trailing,
-        wire_limit)
+    return _process(art, encoding, fallbacks, budget)
 
 
-def _process(art, encoding, fallbacks, max_width, crop_mode, strip_trailing,
-             wire_limit):
+def _process(art, encoding, fallbacks, budget):
     """Shared body of :func:`read_lines` and :func:`inspect`."""
     with open(art.path, 'rb') as handle:
         data = handle.read()
@@ -940,33 +736,25 @@ def _process(art, encoding, fallbacks, max_width, crop_mode, strip_trailing,
     text = text.replace('\r\n', '\n').replace('\r', '\n')
     if text.startswith('\ufeff'):
         text = text[1:]
+    # a final newline is a terminator, not an empty row of art
+    text = text.rstrip('\n')
 
     out = []
+    report['trimmed'] = 0
     for raw in text.split('\n'):
-        line = raw
-        if crop_mode == 'crop':
-            line = crop_line(line, max_width)
-        elif crop_mode == 'wrap':
-            for piece in wrap_line(line, max_width):
-                out.append(piece.rstrip() if strip_trailing else piece)
+        # trailing padding pushes wide rows into extra wrapped screen lines,
+        # which reads as blank rows in IRC clients. Internal padding and all
+        # control codes stay put.
+        raw = raw.rstrip(' \t')
+        if budget <= 0:
+            out.append(raw)
             continue
-        out.append(line.rstrip(PADDING) if strip_trailing else line)
-
-    # trim leading/trailing blank lines, they only waste scroll space
-    while out and not strip_ansi(out[0]).strip():
-        out.pop(0)
-    while out and not strip_ansi(out[-1]).strip():
-        out.pop()
-
-    # finally make every line fit the wire: longer lines are silently cut
-    # by the sender otherwise
-    truncated = []
-    report['wire_truncated'] = 0
-    for line in out:
-        pieces, splits = _wire_wrap(line, wire_limit)
-        report['wire_truncated'] += splits
-        truncated.extend(pieces)
-    out = truncated
+        # one byte of the budget is reserved for the reset that closes the
+        # row, so the last colour cannot spill into the next one
+        line, cut = trim_line(raw, budget - 1)
+        if cut:
+            report['trimmed'] += 1
+        out.append(line + '\x0f')
 
     report['lines'] = len(out)
     report['width'] = max((visible_width(line) for line in out), default=0)

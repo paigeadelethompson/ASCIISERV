@@ -69,17 +69,20 @@ def test_search_no_match(loaded, triggerfactory):
     out = run(
         loaded, triggerfactory,
         ':tester!u@h PRIVMSG #chan :.search zzzznotathing')
-    assert any('no scroll' in line for line in out)
+    assert any('no files match' in line for line in out)
 
 
 def test_play_sends_art_lines(loaded, triggerfactory):
     run(loaded, triggerfactory, ':tester!u@h PRIVMSG #chan :.ascii nina')
-    assert '(  )' in privmsgs(loaded)
+    sent = privmsgs(loaded)
+    assert any('(  )' in line for line in sent)
+    assert all(line.endswith('\x0f') for line in sent)
+    assert not any('loading' in line for line in sent)
 
 
 def test_play_unknown_name(loaded, triggerfactory):
     out = run(loaded, triggerfactory, ':tester!u@h PRIVMSG #chan :.ascii nope-nope')
-    assert any('no scroll named' in line for line in out)
+    assert any('no file named' in line for line in out)
 
 
 def test_play_with_no_name_asks_for_one(loaded, triggerfactory):
@@ -99,12 +102,12 @@ def test_info_reports_dimensions(loaded, triggerfactory):
 
 def test_info_unknown_name(loaded, triggerfactory):
     out = run(loaded, triggerfactory, ':tester!u@h PRIVMSG #chan :.info nope')
-    assert any('no scroll named' in line for line in out)
+    assert any('no file named' in line for line in out)
 
 
 def test_list_counts_library(loaded, triggerfactory):
     out = run(loaded, triggerfactory, ':tester!u@h PRIVMSG #chan :.list')
-    assert any('scrolls shelved' in line for line in out)
+    assert any('files indexed' in line for line in out)
 
 
 def test_stop_with_nothing_running(loaded, triggerfactory):
@@ -176,25 +179,28 @@ def test_record_auto_names_when_omitted(loaded, triggerfactory, recordings_dir):
 
 def test_random_plays_something(loaded, triggerfactory):
     run(loaded, triggerfactory, ':tester!u@h PRIVMSG #chan :.random')
-    # one line is the display header; every fixture file has art after it
-    assert len(privmsgs(loaded)) > 1
+    sent = privmsgs(loaded)
+    assert sent
+    assert all(line.endswith('\x0f') for line in sent)
 
 
 def test_random_with_filter_no_match(loaded, triggerfactory):
     out = run(
         loaded, triggerfactory,
         ':tester!u@h PRIVMSG #chan :.random zzzznotathing')
-    assert any('no scroll' in line for line in out)
+    assert any('no files match' in line for line in out)
 
 
 def test_ansi_alias_works(loaded, triggerfactory):
     out = run(loaded, triggerfactory, ':tester!u@h PRIVMSG #chan :.ansi nina')
-    assert any('loading' in line for line in out)
+    assert any('(  )' in line for line in out)
+    assert not any('loading' in line for line in out)
 
 
 def test_art_alias_works(loaded, triggerfactory):
     out = run(loaded, triggerfactory, ':tester!u@h PRIVMSG #chan :.art nina')
-    assert any('loading' in line for line in out)
+    assert any('(  )' in line for line in out)
+    assert not any('loading' in line for line in out)
 
 
 def test_recording_ignores_bot_own_lines(loaded, triggerfactory, recordings_dir):
@@ -204,4 +210,4 @@ def test_recording_ignores_bot_own_lines(loaded, triggerfactory, recordings_dir)
     run(loaded, triggerfactory, ':tester!u@h PRIVMSG #chan :.stop')
     path = os.path.join(recordings_dir, 'selftest.txt')
     with open(path, encoding='utf-8') as handle:
-        assert 'scrolls shelved' not in handle.read()
+        assert 'files indexed' not in handle.read()

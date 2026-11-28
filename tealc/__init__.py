@@ -1,4 +1,4 @@
-"""Tealc — a Sopel bot that searches, plays, and records ASCII/ANSI art.
+"""ASCII art playback for Sopel: search, play, and record art files.
 
 Commands (the ``.tealc <subcommand>`` spellings still work)::
 
@@ -10,10 +10,10 @@ Commands (the ``.tealc <subcommand>`` spellings still work)::
     .info <name>               show details about one file
     .list                      count the library
     .reload                    rescan the art directories
-    .tealc                     greeting and command list
+    .tealc                     command list
 
-Everything the bot says is prefixed with the configured character name, and
-all timing/permission behaviour is configurable in ``tealc.cfg``.
+Playback is silent: only the art goes to the channel. Pacing comes from
+Sopel's ``[core]`` flood settings, not from a second timer in this plugin.
 """
 
 from __future__ import annotations
@@ -169,11 +169,7 @@ def _guarded(func):
             return func(bot, trigger)
         except Exception:
             LOGGER.exception('command failed: %s', func.__name__)
-            _say(
-                bot,
-                'the scroll fought back and won — try .info <name> to see '
-                'what the converter saw',
-            )
+            _say(bot, 'command failed — try .info <name> to inspect the file')
     return wrapper
 
 
@@ -272,16 +268,23 @@ def _from_last_search(bot, sender, number):
     return results[number - 1]
 
 
-def _read(bot, art):
+def _budget(bot, target):
+    """Bytes available for one relayed art line, including its trailing reset."""
+    try:
+        return int(bot.safe_text_length(target))
+    except (AttributeError, TypeError, ValueError):
+        # a mock or not-yet-connected bot has no ISUPPORT data to go on
+        return 460
+
+
+def _read(bot, art, target):
+    """Read one art file, trimmed to the target's relay-safe line budget."""
     settings = _settings(bot)
     return library.read_lines(
         art,
         encoding=settings.encoding,
         fallbacks=settings.fallback_encodings,
-        max_width=settings.max_width,
-        crop_mode=settings.crop_mode,
-        strip_trailing=settings.strip_trailing,
-        wire_limit=settings.wire_limit,
+        budget=_budget(bot, target),
     )
 
 
@@ -350,15 +353,13 @@ def cmd_help(bot, trigger):
     if _arg(trigger):
         return
 
-    settings = _settings(bot)
-    _say(bot, settings.character_greeting)
     _say(
         bot,
-        f'{settings.character_title}. Commands: '
+        'Commands: '
         '.ascii <name> | .search <terms> [page] | .random [terms] | '
         '.info <name> | .record <name> | .stop | .list | .irssi | .reload',
     )
-    _say(bot, f'{_state(bot).get("indexed", 0)} scrolls shelved.')
+    _say(bot, f'{_state(bot).get("indexed", 0)} files indexed.')
 
 
 @plugin.command(
@@ -409,7 +410,7 @@ def cmd_search(bot, trigger):
     )
     if not results:
         cache.pop(key, None)
-        _say(bot, f'no scroll answers to "{query}"')
+        _say(bot, f'no files match "{query}"')
         return
 
     cache[key] = {
@@ -465,11 +466,7 @@ def _show_results(bot, settings, query, results, page):
 @plugin.example('.ascii nina', user_help=True)
 @_guarded
 def cmd_play(bot, trigger):
-    """Scroll an art file into the channel.
-
-    The picked name is printed before the art scrolls, so you can tell which
-    scroll you're looking at without it sitting in the middle of the drawing.
-    """
+    """Scroll an art file into the channel, one raw line at a time."""
     error = _require_channel(bot, trigger)
     if error:
         _say(bot, error)
@@ -494,21 +491,17 @@ def cmd_play(bot, trigger):
             name = art.display
     if art is None:
         hint = _did_you_mean(bot, name)
-        _say(bot, f'no scroll named "{name}"{hint}')
+        _say(bot, f'no file named "{name}"{hint}')
         return
 
     try:
-        lines = _read(bot, art)
+        lines = _read(bot, art, trigger.sender)
     except OSError as exc:
-        _say(bot, f'could not read that scroll: {exc.strerror or exc}')
+        _say(bot, f'could not read that file: {exc.strerror or exc}')
         return
     if not lines:
-        _say(bot, 'that scroll is empty')
+        _say(bot, 'that file is empty')
         return
-
-    # the name goes first, so it survives if the bot dies mid-scroll (you would
-    # otherwise be left staring at a drawing with no idea what you got)
-    _say(bot, f'loading {art.display}')
 
     state = _state(bot)
     scroller = state['scroller']
@@ -559,23 +552,18 @@ def cmd_random(bot, trigger):
     else:
         pool = index.files
     if not pool:
-        _say(bot, 'nothing to play' if not query else f'no scroll answers to "{query}"')
+        _say(bot, 'nothing to play' if not query else f'no files match "{query}"')
         return
 
     art = _random.choice(pool)
     try:
-        lines = _read(bot, art)
+        lines = _read(bot, art, trigger.sender)
     except OSError as exc:
-        _say(bot, f'could not read that scroll: {exc.strerror or exc}')
+        _say(bot, f'could not read that file: {exc.strerror or exc}')
         return
     if not lines:
-        _say(bot, 'that scroll is empty, picking again next time')
+        _say(bot, 'that file is empty, picking again next time')
         return
-
-    # say what we picked before scrolling; the art itself stays prefix-free.
-    # Putting the name first matters: if the bot dies mid-scroll the last
-    # visible line is the drawing instead of the title.
-    _say(bot, f'loading {art.display}')
 
     scroller = _state(bot)['scroller']
     scroller.release(trigger.sender)
@@ -624,13 +612,13 @@ def cmd_record(bot, trigger):
     directory = settings.recordings_directory or settings.art_directory
     path = os.path.join(os.path.expanduser(directory), name + '.txt')
     if os.path.exists(path):
-        _say(bot, f'a scroll named {name} already exists, pick another name')
+        _say(bot, f'a file named {name} already exists, pick another name')
         return
 
     try:
         recorder.start(trigger.sender, path, trigger.nick)
     except OSError as exc:
-        _say(bot, f'could not open that scroll: {exc.strerror or exc}')
+        _say(bot, f'could not open that file: {exc.strerror or exc}')
         return
     except RuntimeError:
         _say(bot, 'already recording here, use .stop to finish')
@@ -694,7 +682,7 @@ def cmd_info(bot, trigger):
         return
     art = _find(bot, name)
     if art is None:
-        _say(bot, f'no scroll named "{name}"')
+        _say(bot, f'no file named "{name}"')
         return
 
     settings = _settings(bot)
@@ -703,13 +691,10 @@ def cmd_info(bot, trigger):
             art,
             encoding=settings.encoding,
             fallbacks=settings.fallback_encodings,
-            max_width=settings.max_width,
-            crop_mode=settings.crop_mode,
-            strip_trailing=settings.strip_trailing,
-            wire_limit=settings.wire_limit,
+            budget=_budget(bot, trigger.sender),
         )
     except OSError as exc:
-        _say(bot, f'could not read that scroll: {exc.strerror or exc}')
+        _say(bot, f'could not read that file: {exc.strerror or exc}')
         return
     except Exception as exc:
         # the debugging tool must not die on the thing being debugged
@@ -735,8 +720,7 @@ def cmd_info(bot, trigger):
         f'{report["ansi_marks"]} ansi marks, '
         f'{report["c1_mapped"]} c1 mapped, '
         f'{report["junk_dropped"]} junk dropped, '
-        f'{report["vt_mapped"]} vt mapped, '
-        f'{report["wire_truncated"]} wire truncated, '
+        f'{report["trimmed"]} lines trimmed, '
         f'{report["fffd"]} replacement chars, '
         f'sauce -{report["sauce_bytes"]}'
         f'{scored}',
@@ -748,7 +732,7 @@ def cmd_info(bot, trigger):
 @plugin.example('.irssi', user_help=True)
 @_guarded
 def cmd_irssi(bot, trigger):
-    """Show the irssi settings that make the scrolls draw right."""
+    """Show the irssi settings that make the art draw right."""
     _say(
         bot,
         'terminal: monospace font, UTF-8 locale, '
@@ -777,7 +761,7 @@ def cmd_irssi(bot, trigger):
 @plugin.example('.list 2', user_help=True)
 @_guarded
 def cmd_list(bot, trigger):
-    """Count the scrolls, or page through them all: .list [page] [prefix]."""
+    """Count the files, or page through them all: .list [page] [prefix]."""
     settings = _settings(bot)
     state = _state(bot)
     index = state.get('index')
@@ -792,7 +776,7 @@ def cmd_list(bot, trigger):
     if not query and page is None:
         _say(
             bot,
-            f'{total} scrolls shelved across {len(index.roots)} '
+            f'{total} files indexed across {len(index.roots)} '
             f'director{"y" if len(index.roots) == 1 else "ies"}'
             f' — browse with .list 1',
         )
@@ -814,7 +798,7 @@ def cmd_list(bot, trigger):
         label = 'in the library'
 
     if not entries:
-        _say(bot, f'no scroll answers to "{query}"')
+        _say(bot, f'no files match "{query}"')
         return
 
     _show_listing(bot, settings, entries, page or 1, label, capped)
@@ -878,7 +862,7 @@ def cmd_reload(bot, trigger):
         return
     _say(bot, 'rescanning the shelves...')
     _reindex(bot)
-    _say(bot, f'{_state(bot).get("indexed", 0)} scrolls shelved')
+    _say(bot, f'{_state(bot).get("indexed", 0)} files indexed')
 
 
 # ---------------------------------------------------------------- recording

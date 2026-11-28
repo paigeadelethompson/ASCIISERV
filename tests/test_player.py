@@ -10,10 +10,6 @@ from tealc.player import ScrollManager, Scroller, wait_for
 
 
 class FakeSettings:
-    scroll_delay = 0.0
-    scroll_lines = 2
-    scroll_pause = 0.0
-    use_ctcp = False
     max_concurrent_scrollers = 1
 
 
@@ -22,7 +18,6 @@ class FakeBot:
 
     def __init__(self):
         self.lines = []
-        self.actions = []
         self._lock = threading.Lock()
 
     def write(self, args, text=None):
@@ -32,9 +27,9 @@ class FakeBot:
             else:
                 self.lines.append((' '.join(args), None))
 
-    def action(self, text, dest):
+    def say(self, text, recipient):
         with self._lock:
-            self.actions.append((text, dest))
+            self.lines.append(('PRIVMSG ' + str(recipient), text))
 
     def texts(self):
         return [text for _, text in self.lines if text is not None]
@@ -50,8 +45,20 @@ def settings():
     return FakeSettings()
 
 
+@pytest.fixture
+def slow(monkeypatch):
+    """Make sends slow enough that a running scroller can be observed/stopped."""
+    real_send = Scroller._send
+
+    def send(self, line):
+        real_send(self, line)
+        time.sleep(0.001)
+
+    monkeypatch.setattr(Scroller, '_send', send)
+
+
 def make(bot, settings, lines, target='#chan'):
-    return Scroller(bot, target, lines, settings)
+    return Scroller(bot, target, lines)
 
 
 def test_scroller_sends_every_line(bot, settings):
@@ -73,18 +80,8 @@ def test_scroller_counts_lines_sent(bot, settings):
     assert scroller.sent == 2
 
 
-def test_scroller_sends_ctcp_when_configured(bot, settings):
-    settings.use_ctcp = True
-    scroller = make(bot, settings, ['waves'])
-    scroller.start()
-    scroller.wait(5)
-    assert bot.actions == [('\x01ACTION waves\x01', '#chan')]
-    assert bot.texts() == []
-
-
-def test_stop_halts_playback_early(bot, settings):
-    settings.scroll_delay = 0.05
-    lines = [f'line{i}' for i in range(200)]
+def test_stop_halts_playback_early(bot, settings, slow):
+    lines = [f'line{i}' for i in range(2000)]
     scroller = make(bot, settings, lines)
     scroller.start()
     assert wait_for(lambda: scroller.sent > 0, timeout=2)
@@ -117,37 +114,14 @@ def test_start_twice_is_a_noop(bot, settings):
     assert bot.texts() == ['a']
 
 
-def test_pause_happens_every_burst_lines(bot, settings):
-    # burst/pause pacing applies when scroll_delay is 0 (documented design)
-    slept = []
-    settings.scroll_delay = 0.0
-    settings.scroll_lines = 2
-    settings.scroll_pause = 0.01
-
-    real_wait = Scroller._sleep
-
-    def counting_sleep(self, seconds):
-        slept.append(seconds)
-        return real_wait(self, 0)
-
-    Scroller._sleep = counting_sleep
-    try:
-        make(bot, settings, ['1', '2', '3', '4']).start().wait(5)
-    finally:
-        Scroller._sleep = real_wait
-
-    assert 0.01 in slept  # the configured pause was used at the burst edge
-
-
-def test_manager_starts_and_tracks(bot, settings):
+def test_manager_starts_and_tracks(bot, settings, slow):
     manager = ScrollManager(bot, settings)
-    manager.start('#chan', ['a'])
-    assert manager.is_busy('#chan')
+    manager.start('#chan', [str(i) for i in range(200)])
+    assert wait_for(lambda: manager.is_busy('#chan'), timeout=2)
     assert wait_for(lambda: not manager.is_busy('#chan'), timeout=5)
 
 
-def test_manager_stop_returns_true_when_active(bot, settings):
-    settings.scroll_delay = 0.05
+def test_manager_stop_returns_true_when_active(bot, settings, slow):
     manager = ScrollManager(bot, settings)
     manager.start('#chan', [str(i) for i in range(200)])
     assert wait_for(lambda: manager.is_busy('#chan'), timeout=2)
@@ -159,8 +133,7 @@ def test_manager_stop_returns_false_when_idle(bot, settings):
     assert ScrollManager(bot, settings).stop('#chan') is False
 
 
-def test_manager_blocks_second_scroller_per_channel(bot, settings):
-    settings.scroll_delay = 0.05
+def test_manager_blocks_second_scroller_per_channel(bot, settings, slow):
     manager = ScrollManager(bot, settings)
     first = manager.start('#chan', [str(i) for i in range(200)])
     assert first is not None
