@@ -2,11 +2,12 @@
 
 The library walks the configured art directory, keeps a searchable index of
 everything it finds, and knows how to turn a file into lines that fit an IRC
-message. Art is decoded per file and sent with its escape and colour codes
-intact; trailing spaces/tabs are dropped so wide rows do not wrap into extra
-screen rows. Only a byte-length trim is applied so the relay does not silently
-cut a row; that trim never lands inside a control sequence or a multi-byte
-character.
+message. Art is decoded per file; terminal ANSI art is replayed onto a virtual
+screen and comes out as laid-out rows with mIRC colour codes, while native
+IRC art keeps its markup. Trailing spaces/tabs are dropped so wide rows do not
+wrap into extra screen rows. Only a byte-length trim is applied so the relay
+does not silently cut a row; that trim never lands inside a control sequence
+or a multi-byte character.
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ import os
 import re
 import threading
 import unicodedata
+
+from . import translator
 
 LOGGER = logging.getLogger('sopel.tealc.library')
 
@@ -652,7 +655,7 @@ def convert(data, encoding='utf-8', fallbacks=('cp437', 'latin-1')):
         (background-only colour codes given a default foreground), ``fffd``
         (replacement chars in the output) and ``errors`` (strays + replacement
         chars: the headline decode-error count). ANSI escapes are left
-        untouched.
+        untouched by decoding; :func:`read_lines` translates them afterwards.
     """
     size = len(data)
     data, stripped = _strip_sauce(data)
@@ -672,6 +675,9 @@ def convert(data, encoding='utf-8', fallbacks=('cp437', 'latin-1')):
         'junk_dropped': 0,
         'bg_fixed': 0,
         'fffd': 0,
+        'translated': False,
+        'screen_width': 0,
+        'screen_height': 0,
     }
 
     name = _detect(data, encoding, fallbacks, report)
@@ -750,6 +756,17 @@ def _process(art, encoding, fallbacks, budget):
         data = handle.read()
 
     text, report = convert(data, encoding=encoding, fallbacks=fallbacks)
+
+    # ANSI art is drawn with cursor movement. Replay it on a virtual screen
+    # before anything splits it into messages: IRC has no cursor to move, so
+    # raw escapes would print as "[A[41C" text on scattered chat lines.
+    if report['dialect'] == 'ansi' and translator.needs_translation(text):
+        lines, screen = translator.translate(text)
+        text = '\n'.join(lines)
+        report['translated'] = True
+        report['screen_width'] = screen['width']
+        report['screen_height'] = screen['height']
+
     # normalise line endings and drop a BOM if one snuck in
     text = text.replace('\r\n', '\n').replace('\r', '\n')
     if text.startswith('\ufeff'):

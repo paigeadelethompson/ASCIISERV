@@ -751,9 +751,9 @@ def cmd_irssi(bot, trigger):
     _say(bot, '/set colors ON · /set hide_colors OFF · /set term_charset utf-8')
     _say(
         bot,
-        'extended colours 16-98: irssi maps them to the 256-colour palette '
-        'on its own; exact RGB takes /set colors_ansi_24bit ON '
-        '(truecolour terminal)',
+        'ANSI art keeps its 256-colour and RGB codes: use a 256-colour TERM '
+        '(screen-256color/xterm-256color); /set colors_ansi_24bit ON '
+        'adds exact RGB on a truecolour terminal',
     )
     _say(
         bot,

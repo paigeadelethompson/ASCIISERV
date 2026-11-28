@@ -68,8 +68,13 @@ query like `a` cannot pin thousands of entries in memory.
 
 Each art row becomes one raw PRIVMSG with no prefix or chatter. The library
 decodes each file on its own terms (UTF-8, CP437, UTF-16/32, or mIRC-style
-mixed bytes), drops a trailing SAUCE record, and sends the text with its
-mIRC colour codes, ANSI escapes and blank rows intact. Trailing spaces/tabs
+mixed bytes) and drops a trailing SAUCE record. Terminal ANSI files are then
+replayed onto a virtual screen: cursor-up/forward sequences and erases are
+consumed, leaving laid-out rows, so the client draws the picture instead of
+printing `[A[41C` fragments on separate chat lines. ANSI colour codes stay on
+the rows — irssi parses them and can draw the full 256-colour palette (and
+24-bit colour with `/set colors_ansi_24bit ON`) instead of mIRC's 16 colours.
+Native IRC art keeps its mIRC markup unchanged. Trailing spaces/tabs
 are dropped so wide rows do not wrap into extra screen rows. A row is only
 trimmed when it would not fit the relay — the budget
 comes from Sopel's `LINELEN` and hostmask — cutting on whole characters and
