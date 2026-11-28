@@ -123,3 +123,14 @@ Everything below lives in `[tealc]` unless noted.
 ```sh
 poetry run pytest
 ```
+
+## Problems
+
+- `.random` plays the chosen file with no prefix or chatter, so the file name is
+  never shown. Use `.info <name>` on a result from `.search` if you need to know
+  what was played.
+- Lots of art does not play right. The library decodes each file on its own
+  terms and replays ANSI cursor movement on a virtual screen, but a lot of the
+  collection still comes out mangled: wrong character sets, broken layout,
+  control codes in the output, or rows cut off at the relay's line budget.
+  `.info <name>` reports which decode path was used for a given file.
