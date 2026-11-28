@@ -12,7 +12,7 @@ import logging
 import threading
 import time
 
-LOGGER = logging.getLogger('tealc.player')
+LOGGER = logging.getLogger('sopel.tealc.player')
 
 
 class Scroller:

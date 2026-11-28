@@ -31,7 +31,7 @@ from .config import TealcSection
 from .player import ScrollManager
 from .recorder import RecorderManager
 
-LOGGER = logging.getLogger('tealc')
+LOGGER = logging.getLogger('sopel.tealc')
 
 __version__ = '0.1.0'
 
@@ -86,6 +86,15 @@ def setup(bot):
     """Set up the plugin: config section, index, scroller, recorder."""
     bot.settings.define_section('tealc', TealcSection)
     settings = bot.settings.tealc
+
+    # Sopel's channel logger only writes to `logging_channel`; it never joins
+    # it. Add it to the join list here so logging works without duplicating
+    # the channel in two config options.
+    channel = bot.settings.core.logging_channel
+    if channel:
+        channels = [str(c) for c in bot.settings.core.channels]
+        if str(channel) not in channels:
+            bot.settings.core.channels = channels + [str(channel)]
 
     _strip_file_log_handlers(bot)
 

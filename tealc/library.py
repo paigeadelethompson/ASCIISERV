@@ -18,7 +18,7 @@ import re
 import threading
 import unicodedata
 
-LOGGER = logging.getLogger('tealc.library')
+LOGGER = logging.getLogger('sopel.tealc.library')
 
 #: Matches an ANSI escape sequence (CSI and OSC forms), used when measuring or
 #: cropping lines: these take no columns on a real terminal, but they do count

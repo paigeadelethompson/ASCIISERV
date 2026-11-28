@@ -13,7 +13,7 @@ import os
 import threading
 import time
 
-LOGGER = logging.getLogger('tealc.recorder')
+LOGGER = logging.getLogger('sopel.tealc.recorder')
 
 
 class Recorder:
