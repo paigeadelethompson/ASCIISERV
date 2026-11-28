@@ -134,3 +134,14 @@ poetry run pytest
   collection still comes out mangled: wrong character sets, broken layout,
   control codes in the output, or rows cut off at the relay's line budget.
   `.info <name>` reports which decode path was used for a given file.
+- 
+
+```
+23:08 <*sq> .ascii jackpot
+
+23:08 <%A>       ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+23:08 <%A>       ════════════════════════════════════════════════════════════════════════════════════════════════════════COMNTin da 2021                                     
+           SAUCE00Jackpot                            grenade 
+```
+bullshit with sauce that the fucking piece of shit fucked up 
+
